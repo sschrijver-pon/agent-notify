@@ -9,7 +9,8 @@ export default {
     void (async () => {
       const turns = new Map()
       const types = ["form.created", "permission.asked", "session.step.started",
-        "session.text.ended", "session.step.ended", "session.step.failed", "session.idle"]
+        "session.text.ended", "session.step.ended", "session.step.failed", "session.idle",
+        "session.execution.succeeded"]
       for await (const event of ctx.event.subscribe({ types, signal: stop.signal })) {
         if (event.location && event.location.directory !== ctx.location.directory) continue
         const { sessionID, assistantMessageID, text, finish } = event.data
@@ -24,7 +25,7 @@ export default {
           else turns.delete(sessionID)
           continue
         }
-        if (event.type === "session.idle") {
+        if (event.type === "session.idle" || event.type === "session.execution.succeeded") {
           const turn = turns.get(sessionID)
           turns.delete(sessionID)
           if (!turn?.done || (await ctx.session.get({ sessionID })).parentID) continue

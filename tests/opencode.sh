@@ -13,6 +13,8 @@ output="$(printf '%s' '{"type":"permission.asked","data":{"action":"bash"}}' | p
 [[ "$output" == *'"agent_notify_category": "approval"'* ]]
 output="$(printf '%s' '{"type":"session.idle","final_text":"Done"}' | python3 "$root/copilot-events.py" opencode)"
 [[ "$output" == *'"agent_notify_text": "Done"'* ]]
+output="$(printf '%s' '{"type":"session.execution.succeeded","final_text":"Done"}' | python3 "$root/copilot-events.py" opencode)"
+[[ "$output" == *'"agent_notify_text": "Done"'* ]]
 
 "$root/agent-notify" --setup-opencode >/dev/null
 plugin="$XDG_CONFIG_HOME/opencode/plugins/agent-notify.js"
@@ -41,7 +43,7 @@ const events = [
   { type: "form.created", data: { form: { title: "Choose" } } },
   { type: "session.text.ended", data: { sessionID: "s", assistantMessageID: "m", text: "Done" } },
   { type: "session.step.ended", data: { sessionID: "s", assistantMessageID: "m", finish: "stop" } },
-  { type: "session.idle", data: { sessionID: "s" } },
+  { type: "session.execution.succeeded", data: { sessionID: "s" } },
 ]
 plugin.setup({
   location: { directory: "/project" },
@@ -54,7 +56,7 @@ python3 - "$TEST_LOG" <<'PY'
 import json, sys
 with open(sys.argv[1], encoding="utf-8") as f:
     events = [json.loads(line) for line in f]
-assert {event["type"] for event in events} == {"form.created", "session.idle"}
-assert next(event for event in events if event["type"] == "session.idle")["final_text"] == "Done"
+assert {event["type"] for event in events} == {"form.created", "session.execution.succeeded"}
+assert next(event for event in events if event["type"] == "session.execution.succeeded")["final_text"] == "Done"
 PY
 echo "opencode: all cases pass"

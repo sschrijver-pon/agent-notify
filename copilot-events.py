@@ -92,7 +92,7 @@ def main():
         agent = "OpenCode"
         kind = data.get("type")
         details = data.get("data") if isinstance(data.get("data"), dict) else {}
-        if kind == "session.idle":
+        if kind in ("session.idle", "session.execution.succeeded"):
             category, text = "stop", data.get("final_text", "")
         elif kind == "session.step.failed":
             category, text = "error", "Session step failed"
