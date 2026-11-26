@@ -9,7 +9,7 @@
 [![license](https://img.shields.io/github/license/paultendo/agent-notify?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20WSL-blue?style=flat-square)](#compatibility)
 [![deps](https://img.shields.io/badge/dependencies-zero-brightgreen?style=flat-square)](#features)
-[![agents](https://img.shields.io/badge/agents-Codex%20CLI%20%7C%20Claude%20Code%20%7C%20Gemini%20CLI-orange?style=flat-square)](#agents)
+[![agents](https://img.shields.io/badge/agents-Codex%20%7C%20Claude%20%7C%20Gemini%20%7C%20Copilot%20%7C%20OpenCode-orange?style=flat-square)](#agents)
 
 [Quick Start](#quick-start) &bull; [Features](#features) &bull; [Why agent-notify?](#why-agent-notify) &bull; [Compatibility](#compatibility) &bull; [Usage](#usage) &bull; [Configuration](#configuration) &bull; [FAQ](#faq)
 
@@ -20,6 +20,8 @@
 ## Quick Start
 
 ### Homebrew (macOS)
+
+The upstream Homebrew formula installs the upstream release, not this fork or its new features. To install this fork, use the manual instructions below.
 
 ```bash
 brew tap paultendo/agent-notify https://github.com/paultendo/agent-notify
@@ -44,7 +46,11 @@ Configure agents individually:
 agent-notify --setup-codex     # Codex CLI → ~/.codex/config.toml
 agent-notify --setup-claude    # Claude Code → ~/.claude/settings.json
 agent-notify --setup-gemini    # Gemini CLI → ~/.gemini/settings.json
+agent-notify --setup-copilot   # Copilot CLI → ~/.copilot/hooks/agent-notify.json
+agent-notify --setup-opencode  # OpenCode → ~/.config/opencode/plugins/agent-notify.js
 ```
+
+Copilot and OpenCode setup leaves existing `agent-notify` files untouched; remove or update an older file yourself before rerunning setup. `COPILOT_HOME` and `XDG_CONFIG_HOME` are respected.
 
 Platform-specific packages:
 
@@ -73,12 +79,12 @@ sudo dnf install espeak-ng       # optional TTS
 
 ### Core
 
-- **Multi-agent** — Codex CLI, Claude Code, and Gemini CLI out of the box.
+- **Multi-agent** — Codex CLI, Claude Code, Gemini CLI, Copilot CLI, and OpenCode.
 - **Cross-platform** — macOS, Linux, and Windows (WSL / Git Bash).
 - **Zero dependencies** — pure Bash + Python 3 (already on your system).
 - **One-command setup** — `agent-notify --setup` configures all detected agents.
-- **Homebrew installable** — `brew install agent-notify`.
-- **Self-update** — `agent-notify --update` pulls the latest release.
+- **Homebrew** — the upstream formula installs the upstream release, not this fork.
+- **Updates** — update your trusted fork checkout and reinstall manually.
 
 ### Smart Notifications
 
@@ -124,7 +130,7 @@ sudo dnf install espeak-ng       # optional TTS
 
 | | **agent-notify** | heyagent | claude-code-notification | cfngc4594/codex-notify |
 |---|---|---|---|---|
-| **Agents supported** | Codex CLI, Claude Code, Gemini CLI | Claude Code only | Claude Code only | Codex CLI only |
+| **Agents supported** | Codex CLI, Claude Code, Gemini CLI, Copilot CLI, OpenCode | Claude Code only | Claude Code only | Codex CLI only |
 | **Platforms** | macOS, Linux, WSL | macOS only | macOS, Linux | macOS, Linux |
 | **Zero dependencies** | Yes | No (Node.js) | No (Node.js) | Yes |
 | **Smart event categories** | 5 (completion, approval, question, error, auth) | — | — | — |
@@ -132,7 +138,7 @@ sudo dnf install espeak-ng       # optional TTS
 | **Webhook integrations** | 5 services (all free) | — | — | — |
 | **Per-project config** | Yes | — | — | — |
 | **One-command setup** | `--setup` for all agents | Manual | Manual | Manual |
-| **Self-update** | `--update` | npm | npm | — |
+| **Self-update** | Disabled | npm | npm | — |
 
 ## Compatibility
 
@@ -143,6 +149,8 @@ sudo dnf install espeak-ng       # optional TTS
 | **Codex CLI** | argv JSON | `~/.codex/config.toml` | `agent-turn-complete`, `approval-required` |
 | **Claude Code** | stdin JSON | `~/.claude/settings.json` | `Stop`, `Notification` (permission, idle, auth) |
 | **Gemini CLI** | stdin JSON | `~/.gemini/settings.json` | `AfterAgent`, `Notification` (tool permission) |
+| **Copilot CLI** | stdin JSON | `~/.copilot/hooks/agent-notify.json` | Final answer, `ask_user`, permission and input notifications |
+| **OpenCode** | plugin events | `~/.config/opencode/plugins/agent-notify.js` | Final answer, forms, permissions, failed steps |
 
 <details>
 <summary><strong>Event categories</strong></summary>
@@ -201,6 +209,7 @@ sudo dnf install espeak-ng       # optional TTS
 - `bash` 4.0+ (macOS, Linux, WSL, or Git Bash).
 - `python3` for JSON payload parsing and agent setup.
 - **macOS**: `terminal-notifier` required for click-to-focus (`brew install terminal-notifier`).
+- **macOS selected audio device**: Swift and the macOS SDK (Xcode Command Line Tools) are required.
 - **Linux**: `libnotify` (`notify-send`) recommended.
 
 ## Usage
@@ -227,7 +236,7 @@ agent-notify --test-claude-approval  # Claude Code permission prompt
 agent-notify --test-gemini           # Gemini CLI completion
 agent-notify --test-say              # completion with TTS
 agent-notify --test-bell             # terminal bell
-agent-notify --update                # update to latest release
+agent-notify --update                # explain manual updates
 ```
 
 ## Configuration
@@ -250,6 +259,7 @@ agent-notify --update                # update to latest release
 | `CODEX_NOTIFY_SAY=1` | — | Enable text-to-speech |
 | `CODEX_NOTIFY_SAY_VOICE` | system | TTS voice name |
 | `CODEX_NOTIFY_SAY_RATE` | system | TTS speech rate (wpm, macOS only) |
+| `CODEX_NOTIFY_AUDIO_DEVICE` | system | macOS: exact output device name for notification sound and speech |
 | `CODEX_NOTIFY_WEBHOOK` | — | Webhook URL (auto-detects service) |
 | `CODEX_NOTIFY_WEBHOOK_PRESET` | auto | Webhook format: `slack`, `discord`, `telegram`, `ntfy`, `generic` |
 | `CODEX_NOTIFY_TELEGRAM_CHAT_ID` | — | Telegram chat ID (required for telegram preset) |
@@ -267,10 +277,16 @@ agent-notify --update                # update to latest release
 | `CODEX_NOTIFY_DEBUG=1` | — | Show debug output |
 | `CODEX_NOTIFY_BELL` | `auto` | Terminal bell: `0`/`1`/`auto` |
 | `CODEX_NOTIFY_MIN_DURATION` | `0` | Only notify if N+ seconds elapsed |
-| `CODEX_NOTIFY_ACTIVATE_CMD` | — | Linux/Windows: command to focus editor |
+| `CODEX_NOTIFY_ACTIVATE_CMD` | — | Linux/Windows: command and whitespace-separated arguments to focus editor; shell syntax and quoting are not interpreted |
 | `CODEX_NOTIFY_GIT_BRANCH` | `1` | Show git branch in notification subtitle |
 
 </details>
+
+### macOS audio device
+
+Set `CODEX_NOTIFY_AUDIO_DEVICE` to the exact output name shown by `say -a '?'`. With this set, sound uses the selected device through Core Audio and `NSSound`, and speech uses `say -a` with its device ID. If the device is missing, ambiguous, or the Swift helper cannot run, audio is suppressed and the desktop notification is still sent. Terminal bells are disabled in this mode. With the setting unset, the normal system output is used.
+
+The app does not control other applications or macOS notification settings. Disconnecting a Bluetooth device during playback has not been verified on hardware; no guarantee is made about macOS behavior after playback starts.
 
 ### Webhook examples
 
@@ -303,7 +319,7 @@ CODEX_NOTIFY_SAY=1
 CODEX_NOTIFY_MIN_DURATION=30
 ```
 
-Any `CODEX_NOTIFY_*` or `CODEX_SILENT` variable can be set. The file is sourced when the notification fires (the agent passes the project's `cwd` in the payload). The legacy `.codex-notify.env` filename is also supported.
+Values are literal, not shell expressions; matching single or double quotes are removed. Only `CODEX_SILENT` and these `CODEX_NOTIFY_` settings are accepted: `SOUND`, `APPROVAL_SOUND`, `QUIET`, `SAY`, `SAY_VOICE`, `SAY_RATE`, `AGENT_NAME`, `DND`, `SCHEDULE`, `THROTTLE`, `MIN_DURATION`, and `GIT_BRANCH`. Commands, webhooks and output paths must be configured in your own environment. The legacy `.codex-notify.env` filename is also supported.
 
 ## FAQ
 
@@ -344,11 +360,12 @@ Any `CODEX_NOTIFY_*` or `CODEX_SILENT` variable can be set. The file is sourced 
 
 - All data stays local by default. Webhook support (`CODEX_NOTIFY_WEBHOOK`) is opt-in and sends notification title/message to the configured URL.
 - Payload is read from stdin/args and used only to build notification text.
-- Per-project `.agent-notify.env` only processes lines matching `CODEX_NOTIFY_*` or `CODEX_SILENT` for safety.
+- Per-project `.agent-notify.env` accepts only the safe settings listed above, as literal values.
 
 <details>
 <summary><strong>Changelog</strong></summary>
 
+- **Unreleased (fork)** — Safe project configuration, no unverified self-update, Copilot CLI and OpenCode hooks, and selected-device macOS sound and speech.
 - **1.2.0** — Formatting follows the destination: plain text on the desktop, in speech and on phones, real bold in the terminal, Slack mrkdwn, Telegram HTML and markdown for Discord; the generic webhook and your own hook get the text as written, with `title_plain` and `message_plain`. ntfy no longer shows raw JSON. `CODEX_NOTIFY_WEBHOOK_CATEGORIES` and `CODEX_NOTIFY_AGENT_NAME`. Per-window focus for all terminals. `--setup-codex` puts the hook at the root of the config and repairs configs an older version broke. An event passed as an argument no longer waits on stdin. Licence: AGPL-3.0-only (1.1.0 and earlier were MIT).
 - **1.1.0** — Smart event categories (completion, approval, question, error, auth). Git branch display. Terminal auto-detection (iTerm2, Ghostty, Warp, kitty, WezTerm, Alacritty). Multiplexer support (tmux, zellij). Rich webhook formatters (Slack, Discord, Telegram, ntfy). Session limit and API error detection.
 - **1.0.0** — Cross-platform (macOS, Linux, Windows WSL). Multi-agent (Codex CLI, Claude Code, Gemini CLI). Terminal bell, long-run threshold, duration display, per-project config. Renamed from codex-notify to agent-notify.
