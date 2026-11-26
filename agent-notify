@@ -1551,7 +1551,7 @@ speak_tts() {
             logger -t agent-notify "Invalid audio device ID; speech suppressed."
             exit 1
           fi
-          say -a "$device_id" ${say_args[@]+"${say_args[@]}"} -f - <<< "$text" || {
+          say -a "$device_id" ${say_args[@]+"${say_args[@]}"} -f - <<< "$text [[slnc 1500]]" || {
             logger -t agent-notify "Speech playback failed on the selected audio device."
             exit 1
           }

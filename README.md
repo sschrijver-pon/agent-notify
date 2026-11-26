@@ -284,7 +284,7 @@ agent-notify --update                # explain manual updates
 
 ### macOS audio device
 
-Set `CODEX_NOTIFY_AUDIO_DEVICE` to the exact output name shown by `say -a '?'`. With this set, sound uses the selected device through Core Audio and `NSSound`, and speech uses `say -a` with its device ID. If the device is missing, ambiguous, or the Swift helper cannot run, audio is suppressed and the desktop notification is still sent. Terminal bells are disabled in this mode. With the setting unset, the normal system output is used.
+Set `CODEX_NOTIFY_AUDIO_DEVICE` to the exact output name shown by `say -a '?'`. With this set, sound uses the selected device through Core Audio and `NSSound`, and speech uses `say -a` with its device ID and a short trailing silence to prevent Bluetooth cutoff. If the device is missing, ambiguous, or the Swift helper cannot run, audio is suppressed and the desktop notification is still sent. Terminal bells are disabled in this mode. With the setting unset, the normal system output is used.
 
 The app does not control other applications or macOS notification settings. Disconnecting a Bluetooth device during playback has not been verified on hardware; no guarantee is made about macOS behavior after playback starts.
 

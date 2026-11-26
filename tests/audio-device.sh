@@ -52,7 +52,7 @@ for _ in {1..100}; do
   [[ -s "$HOME/say-text" ]] && break
   sleep 0.02
 done
-[[ "$(cat "$HOME/say-text")" == "Title slnc 5000" ]]
+[[ "$(cat "$HOME/say-text")" == "Title slnc 5000 [[slnc 1500]]" ]]
 [[ "$(cat "$HOME/say-args")" == *"-a 42"* ]]
 [[ ! -e "$HOME/afplay-calls" ]]
 echo "audio-device: all cases pass"
