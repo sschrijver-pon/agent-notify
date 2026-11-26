@@ -24,4 +24,16 @@ styled="$(sed -n 12p <<< "$out")"
 [[ "$raw" == 'Codex: **Done.** Fixed `setup`.' ]] || { echo "raw: got '$raw'" >&2; exit 1; }
 [[ "$styled" == $'Codex: \e[1mDone.\e[22m Fixed \e[36msetup\e[39m.' ]] || { echo "styled: got '$styled'" >&2; exit 1; }
 
+sed -n "/python3 - \"\$stdin_json\" <<'PY'/,/^PY\$/p" "$repo_root/agent-notify" | sed '1d;$d' > "$parser"
+out="$(python3 "$parser" '{"hook_event_name":"Notification","notification_type":"elicitation_dialog","title":"Question","message":"Choose one"}')"
+[[ "$(sed -n 1p <<< "$out")" == "Claude: Question" && "$(sed -n 5p <<< "$out")" == "question" ]]
+out="$(python3 "$parser" '{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"description":"Check status"}}')"
+[[ "$(sed -n 1p <<< "$out")" == "Claude: Check status" && "$(sed -n 5p <<< "$out")" == "approval" ]]
+out="$(python3 "$parser" '{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"Continue?"}]}}')"
+[[ "$(sed -n 1p <<< "$out")" == "Claude: Continue?" && "$(sed -n 5p <<< "$out")" == "question" ]]
+out="$(python3 "$parser" '{"hook_event_name":"PreToolUse","tool_name":"ExitPlanMode","tool_input":{}}')"
+[[ "$(sed -n 5p <<< "$out")" == "question" ]]
+out="$(python3 "$parser" '{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash."}')"
+[[ -z "$out" ]]
+
 echo "format: all cases pass"

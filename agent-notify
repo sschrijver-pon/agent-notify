@@ -68,6 +68,7 @@ Environment variables:
   CODEX_NOTIFY_EXEC_ONLY       Set to 0 for -activate instead of -execute (macOS)
   CODEX_NOTIFY_APP_ICON        Custom icon path or URL (macOS)
   CODEX_NOTIFY_SAY=1           Speak notification via TTS
+  CODEX_NOTIFY_BRIEF_COMPLETION=1  Only notify on completion, with a short message
   CODEX_NOTIFY_SAY_VOICE       Voice for TTS (e.g. Daniel, espeak voice)
   CODEX_NOTIFY_SAY_RATE        Speech rate (words per minute, macOS only)
   CODEX_NOTIFY_AUDIO_DEVICE    macOS: exact output device name for sound and speech
@@ -255,7 +256,7 @@ PYSETUP
       cp "$config_file" "${config_file}.bak"
     fi
     python3 - "$self" "$config_file" <<'PYSETUP'
-import json, sys, os
+import json, sys, os, shlex
 
 script_path = sys.argv[1]
 config_path = sys.argv[2]
@@ -263,40 +264,25 @@ config_path = sys.argv[2]
 settings = {}
 if os.path.exists(config_path):
     with open(config_path) as f:
-        try:
-            settings = json.load(f)
-        except json.JSONDecodeError:
-            settings = {}
+        settings = json.load(f)
 
 hooks = settings.setdefault("hooks", {})
-hook_list = hooks.setdefault("Stop", [])
-
-# Check if already configured
-already = any(
-    isinstance(h, dict) and script_path in h.get("command", "")
-    for h in hook_list
-)
-if already:
-    print(f"Claude Code: hooks already configured in {config_path}")
-    sys.exit(0)
-
-# Add Stop hook (task completion)
-hook_list.append({
-    "type": "command",
-    "command": script_path
-})
-
-# Add Notification hook (permission prompts, idle, etc.)
-notif_list = hooks.setdefault("Notification", [])
-notif_already = any(
-    isinstance(h, dict) and script_path in h.get("command", "")
-    for h in notif_list
-)
-if not notif_already:
-    notif_list.append({
-        "type": "command",
-        "command": script_path
-    })
+command = shlex.quote(script_path)
+for event, matcher in (
+    ("Stop", None),
+    ("Notification", "permission_prompt|idle_prompt|auth_success|elicitation_dialog|elicitation_url_dialog|agent_needs_input"),
+    ("PermissionRequest", None),
+    ("PreToolUse", "AskUserQuestion|ExitPlanMode"),
+):
+    entries = hooks.setdefault(event, [])
+    if any(hook.get("command") == command
+           for entry in entries if isinstance(entry, dict)
+           for hook in entry.get("hooks", []) if isinstance(hook, dict)):
+        continue
+    entry = {"hooks": [{"type": "command", "command": command, "async": True}]}
+    if matcher is not None:
+        entry["matcher"] = matcher
+    entries.append(entry)
 
 with open(config_path, "w") as f:
     json.dump(settings, f, indent=2)
@@ -493,6 +479,12 @@ _detect_terminal_bundle() {
   esac
 }
 
+_shell_quote() {
+  local arg="$1"
+  arg="${arg//\'/\'\\\'\'}"
+  printf "'%s'" "$arg"
+}
+
 # Build the click-to-focus execute command for terminal-notifier
 _build_exec_cmd() {
   local bundle="$1"
@@ -513,8 +505,9 @@ _build_exec_cmd() {
     # TMUX format: "/private/tmp/tmux-501/default,12345,0"
     socket_path="${TMUX%%,*}"
     if [[ -n "$pane_id" && -n "$socket_path" ]]; then
-      printf "'%s' -S '%s' select-window -t '%s' \\; select-pane -t '%s'" \
-        "$tmux_bin" "$socket_path" "$pane_id" "$pane_id"
+      printf "%s -S %s select-window -t %s \\; select-pane -t %s" \
+        "$(_shell_quote "$tmux_bin")" "$(_shell_quote "$socket_path")" \
+        "$(_shell_quote "$pane_id")" "$(_shell_quote "$pane_id")"
       return
     fi
   fi
@@ -530,8 +523,8 @@ _build_exec_cmd() {
         | grep -E '^\s*tab\b.*focus=true' \
         | sed -n 's/.*name="\([^"]*\)".*/\1/p' || true)"
       if [[ -n "$tab_name" ]]; then
-        printf "'%s' -s '%s' action go-to-tab-name '%s'" \
-          "$zellij_bin" "$session_name" "$tab_name"
+        printf "%s -s %s action go-to-tab-name %s" \
+          "$(_shell_quote "$zellij_bin")" "$(_shell_quote "$session_name")" "$(_shell_quote "$tab_name")"
         return
       fi
     fi
@@ -541,8 +534,8 @@ _build_exec_cmd() {
   if [[ -n "${KITTY_WINDOW_ID:-}" && -n "${KITTY_LISTEN_ON:-}" ]]; then
     local kitty_bin
     kitty_bin="$(command -v kitty 2>/dev/null || echo kitty)"
-    printf "'%s' @ --to '%s' focus-window --match id:%s" \
-      "$kitty_bin" "$KITTY_LISTEN_ON" "$KITTY_WINDOW_ID"
+    printf "%s @ --to %s focus-window --match %s" \
+      "$(_shell_quote "$kitty_bin")" "$(_shell_quote "$KITTY_LISTEN_ON")" "$(_shell_quote "id:$KITTY_WINDOW_ID")"
     return
   fi
 
@@ -551,10 +544,10 @@ _build_exec_cmd() {
     local wezterm_bin
     wezterm_bin="$(command -v wezterm 2>/dev/null || echo wezterm)"
     if [[ -n "${WEZTERM_UNIX_SOCKET:-}" ]]; then
-      printf "'%s' cli activate-pane --pane-id %s --unix-socket '%s'" \
-        "$wezterm_bin" "$WEZTERM_PANE" "$WEZTERM_UNIX_SOCKET"
+      printf "%s cli activate-pane --pane-id %s --unix-socket %s" \
+        "$(_shell_quote "$wezterm_bin")" "$(_shell_quote "$WEZTERM_PANE")" "$(_shell_quote "$WEZTERM_UNIX_SOCKET")"
     else
-      printf "'%s' cli activate-pane --pane-id %s" "$wezterm_bin" "$WEZTERM_PANE"
+      printf "%s cli activate-pane --pane-id %s" "$(_shell_quote "$wezterm_bin")" "$(_shell_quote "$WEZTERM_PANE")"
     fi
     return
   fi
@@ -570,18 +563,14 @@ _build_exec_cmd() {
   fi
 
   if [[ -n "$folder_name" ]]; then
-    local safe_bundle safe_folder
-    safe_bundle="${bundle//\\/\\\\}"
-    safe_bundle="${safe_bundle//\"/\\\"}"
-    safe_folder="${folder_name//\\/\\\\}"
-    safe_folder="${safe_folder//\"/\\\"}"
-    printf "osascript -e 'tell application \"System Events\"' -e 'tell (first process whose bundle identifier is \"%s\")' -e 'set _n to \"%s\"' -e 'repeat with w in windows' -e 'if name of w contains _n then' -e 'perform action \"AXRaise\" of w' -e 'exit repeat' -e 'end if' -e 'end repeat' -e 'end tell' -e 'end tell' -e 'tell application id \"%s\" to activate'" \
-      "$safe_bundle" "$safe_folder" "$safe_bundle"
+    printf '%s %s %s' \
+      "osascript -e 'on run argv' -e 'set targetBundle to item 1 of argv' -e 'set folderName to item 2 of argv' -e 'tell application \"System Events\"' -e 'tell (first process whose bundle identifier is targetBundle)' -e 'repeat with w in windows' -e 'if name of w contains folderName then' -e 'perform action \"AXRaise\" of w' -e 'exit repeat' -e 'end if' -e 'end repeat' -e 'end tell' -e 'end tell' -e 'tell application id targetBundle to activate' -e 'end run' --" \
+      "$(_shell_quote "$bundle")" "$(_shell_quote "$folder_name")"
     return
   fi
 
   # Default: just open the app
-  printf '/usr/bin/open -b %s' "$bundle"
+  printf '/usr/bin/open -b %s' "$(_shell_quote "$bundle")"
 }
 
 # ---------------------------------------------------------------------------
@@ -665,6 +654,7 @@ notif = data.get("notification", {})
 has_claude = (
     "last_assistant_message" in data
     or "tool_name" in data
+    or "notification_type" in data
     or hook_event in ("SessionStart", "SessionEnd", "SubagentStart",
                       "SubagentStop", "TeammateIdle", "TaskCompleted")
     or (isinstance(notif, dict) and notif.get("type") in (
@@ -759,6 +749,9 @@ elif hook_event == "TaskCompleted":
 elif hook_event == "Notification":
     # Default to approval for notification events
     category = "approval"
+    if not notif and "notification_type" in data:
+        notif = {"type": data.get("notification_type"),
+                 "title": data.get("title"), "message": data.get("message")}
     if isinstance(notif, dict):
         notif_type = clean(notif.get("type", ""))
         notif_title = clean(notif.get("title", ""))
@@ -769,7 +762,7 @@ elif hook_event == "Notification":
             category = "approval"
         elif notif_type == "idle_prompt":
             category = "question"
-        elif notif_type == "elicitation_dialog":
+        elif notif_type in ("elicitation_dialog", "elicitation_url_dialog", "agent_needs_input"):
             category = "question"
         elif notif_type == "auth_success":
             category = "auth"
@@ -779,9 +772,38 @@ elif hook_event == "Notification":
         if notif_msg:
             last = notif_msg
 
+        if notif_type == "permission_prompt" and re.fullmatch(
+            r"Claude needs your permission(?: to use .+)?\.?", notif_msg, re.IGNORECASE
+        ):
+            sys.exit(0)
+
         # Gemini ToolPermission
         if notif_type == "ToolPermission" or "ToolPermission" in notif_title:
             category = "approval"
+
+elif hook_event == "PermissionRequest":
+    tool = clean(data.get("tool_name", ""))
+    if tool in ("AskUserQuestion", "ExitPlanMode"):
+        sys.exit(0)
+    tool_input = data.get("tool_input", {})
+    detail = clean(tool_input.get("description", "")) if isinstance(tool_input, dict) else ""
+    category = "approval"
+    last = detail or (f"Permission needed: {tool}" if tool else "Permission needed")
+    title = f"Claude: {clip(last, 90)}"
+
+elif hook_event == "PreToolUse":
+    tool = clean(data.get("tool_name", ""))
+    tool_input = data.get("tool_input", {})
+    if tool == "AskUserQuestion" and isinstance(tool_input, dict):
+        questions = tool_input.get("questions", [])
+        last = " ".join(clean(q.get("question", "")) for q in questions if isinstance(q, dict))
+        last = last or "Question needs your answer"
+    elif tool == "ExitPlanMode":
+        last = "Review the plan"
+    else:
+        sys.exit(0)
+    category = "question"
+    title = f"Claude: {clip(last, 90)}"
 
 elif hook_event in ("Stop", "AfterAgent"):
     category = "stop"
@@ -991,6 +1013,18 @@ bell_mode="${CODEX_NOTIFY_BELL:-auto}"
 min_duration="${CODEX_NOTIFY_MIN_DURATION:-0}"
 activate_cmd="${CODEX_NOTIFY_ACTIVATE_CMD:-}"
 show_git_branch="${CODEX_NOTIFY_GIT_BRANCH:-1}"
+
+if [[ "${CODEX_NOTIFY_BRIEF_COMPLETION:-0}" == "1" ]]; then
+  if [[ "$sound_category" != "stop" && "$sound_category" != "completion" ]]; then
+    exit 0
+  fi
+  title="${agent_name} is klaar."
+  msg="Taak afgerond."
+  raw_title="$title"
+  raw_msg="$msg"
+  styled_title="$title"
+  styled_msg="$msg"
+fi
 
 # A name of your own for this agent, so notifications from agents running side by side can be told apart
 if [[ -n "${CODEX_NOTIFY_AGENT_NAME:-}" ]]; then
@@ -1475,14 +1509,19 @@ _send_notification_linux() {
 }
 
 _send_notification_windows() {
-  powershell.exe -NoProfile -Command "
+  # PowerShell source is literal; notification data travels in environment variables.
+  # shellcheck disable=SC2016
+  CODEX_NOTIFY_PS_TITLE="$title" CODEX_NOTIFY_PS_MESSAGE="$msg" powershell.exe -NoProfile -NonInteractive -Command '
     [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
     [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom, ContentType = WindowsRuntime] | Out-Null
-    \$xml = [Windows.Data.Xml.Dom.XmlDocument]::new()
-    \$xml.LoadXml('<toast><visual><binding template=\"ToastGeneric\"><text>$title</text><text>$msg</text></binding></visual></toast>')
-    \$toast = [Windows.UI.Notifications.ToastNotification]::new(\$xml)
-    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('agent-notify').Show(\$toast)
-  " 2>/dev/null || echo "$title: $msg" >&2
+    $xml = [Windows.Data.Xml.Dom.XmlDocument]::new()
+    $xml.LoadXml("<toast><visual><binding template=`"ToastGeneric`"><text></text><text></text></binding></visual></toast>")
+    $nodes = $xml.GetElementsByTagName("text")
+    $nodes.Item(0).AppendChild($xml.CreateTextNode($env:CODEX_NOTIFY_PS_TITLE)) | Out-Null
+    $nodes.Item(1).AppendChild($xml.CreateTextNode($env:CODEX_NOTIFY_PS_MESSAGE)) | Out-Null
+    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier("agent-notify").Show($toast)
+  ' 2>/dev/null || echo "$title: $msg" >&2
 }
 
 send_notification
@@ -1519,9 +1558,10 @@ play_sound() {
       disown 2>/dev/null || true
       ;;
     windows)
-      powershell.exe -NoProfile -Command "
-        (New-Object Media.SoundPlayer '$s').PlaySync()
-      " >/dev/null 2>&1 &
+      # shellcheck disable=SC2016
+      CODEX_NOTIFY_PS_SOUND="$s" powershell.exe -NoProfile -NonInteractive -Command '
+        (New-Object Media.SoundPlayer $env:CODEX_NOTIFY_PS_SOUND).PlaySync()
+      ' >/dev/null 2>&1 &
       disown 2>/dev/null || true
       ;;
   esac
@@ -1574,11 +1614,12 @@ speak_tts() {
       fi
       ;;
     windows)
-      powershell.exe -NoProfile -Command "
+      # shellcheck disable=SC2016
+      CODEX_NOTIFY_PS_TEXT="$text" powershell.exe -NoProfile -NonInteractive -Command '
         Add-Type -AssemblyName System.Speech
-        \$synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
-        \$synth.Speak('$text')
-      " >/dev/null 2>&1 &
+        $synth = New-Object System.Speech.Synthesis.SpeechSynthesizer
+        $synth.Speak($env:CODEX_NOTIFY_PS_TEXT)
+      ' >/dev/null 2>&1 &
       disown 2>/dev/null || true
       ;;
   esac

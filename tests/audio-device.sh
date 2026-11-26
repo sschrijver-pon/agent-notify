@@ -18,6 +18,7 @@ EOF
 cat > "$tmp/bin/terminal-notifier" <<'EOF'
 #!/usr/bin/env bash
 echo notification >> "$HOME/notifications"
+printf '%s\n' "$@" > "$HOME/notification-args"
 EOF
 cat > "$tmp/bin/say" <<'EOF'
 #!/usr/bin/env bash
@@ -55,4 +56,20 @@ done
 [[ "$(cat "$HOME/say-text")" == "Title slnc 5000 [[slnc 1500]]" ]]
 [[ "$(cat "$HOME/say-args")" == *"-a 42"* ]]
 [[ ! -e "$HOME/afplay-calls" ]]
+
+rm -f "$HOME/say-text"
+payload='{"hook_event_name":"AgentNotify","agent_notify_agent":"Copilot","agent_notify_category":"stop","agent_notify_text":"A very long answer that should not be read aloud"}'
+printf '%s' "$payload" | CODEX_NOTIFY_AUDIO_DEVICE=Available CODEX_NOTIFY_BRIEF_COMPLETION=1 \
+  "$root/agent-notify" 2>/dev/null
+for _ in {1..100}; do
+  [[ -s "$HOME/say-text" ]] && break
+  sleep 0.02
+done
+[[ "$(cat "$HOME/say-text")" == "Copilot is klaar. [[slnc 1500]]" ]]
+grep -Fx "Copilot is klaar." "$HOME/notification-args" >/dev/null
+grep -Fx "Taak afgerond." "$HOME/notification-args" >/dev/null
+count="$(wc -l < "$HOME/notifications")"
+printf '%s' '{"hook_event_name":"AgentNotify","agent_notify_agent":"Copilot","agent_notify_category":"question","agent_notify_text":"Question"}' |
+  CODEX_NOTIFY_AUDIO_DEVICE=Available CODEX_NOTIFY_BRIEF_COMPLETION=1 "$root/agent-notify" 2>/dev/null
+[[ "$(wc -l < "$HOME/notifications")" == "$count" ]]
 echo "audio-device: all cases pass"

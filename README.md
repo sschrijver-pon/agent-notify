@@ -21,13 +21,7 @@
 
 ### Homebrew (macOS)
 
-The upstream Homebrew formula installs the upstream release, not this fork or its new features. To install this fork, use the manual instructions below.
-
-```bash
-brew tap paultendo/agent-notify https://github.com/paultendo/agent-notify
-brew install agent-notify
-agent-notify --setup
-```
+The Homebrew formula is disabled because it points to an unpatched upstream release. Install this fork manually instead.
 
 ### Manual install (macOS / Linux / Windows WSL)
 
@@ -83,7 +77,7 @@ sudo dnf install espeak-ng       # optional TTS
 - **Cross-platform** — macOS, Linux, and Windows (WSL / Git Bash).
 - **Zero dependencies** — pure Bash + Python 3 (already on your system).
 - **One-command setup** — `agent-notify --setup` configures all detected agents.
-- **Homebrew** — the upstream formula installs the upstream release, not this fork.
+- **Homebrew** — disabled until a hardened fork release is available.
 - **Updates** — update your trusted fork checkout and reinstall manually.
 
 ### Smart Notifications
@@ -257,6 +251,7 @@ agent-notify --update                # explain manual updates
 | `CODEX_NOTIFY_EXEC_ONLY=0` | `1` | macOS: use `-activate` instead of `-execute` |
 | `CODEX_NOTIFY_APP_ICON` | — | Custom icon path or URL |
 | `CODEX_NOTIFY_SAY=1` | — | Enable text-to-speech |
+| `CODEX_NOTIFY_BRIEF_COMPLETION=1` | — | Only notify on completion with a short message |
 | `CODEX_NOTIFY_SAY_VOICE` | system | TTS voice name |
 | `CODEX_NOTIFY_SAY_RATE` | system | TTS speech rate (wpm, macOS only) |
 | `CODEX_NOTIFY_AUDIO_DEVICE` | system | macOS: exact output device name for notification sound and speech |
